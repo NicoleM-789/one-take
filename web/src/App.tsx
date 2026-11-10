@@ -7,6 +7,18 @@ import {
 } from 'react'
 import './app.css'
 
+import {
+  saveProjectSnapshot,
+  loadProjectSnapshot,
+  saveTakeBlob,
+  loadTakeBlob,
+  deleteTakeBlob,
+} from './storage/projectStorage'
+
+import type {
+  ProjectSnapshot,
+  StoredTakeInfo,
+} from './storage/projectStorage'
 type Instrument = 'Piano' | 'Guitar' | 'Vocals' | 'Other'
 
 type Take = {
@@ -24,6 +36,8 @@ type Track = {
   includeAudio: boolean
   includeVideo: boolean
 }
+
+type SavedTrack = ProjectSnapshot['tracks'][number]
 
 function App() {
   const [projectName, setProjectName] = useState('Untitled Session')
@@ -50,6 +64,8 @@ function App() {
 
   const selectedTrack = tracks.find(track => track.id === selectedTrackId)
 
+  const [isProjectLoaded, setIsProjectLoaded] = useState(false)
+
   // Connect the live camera stream to the video preview.
   useEffect(() => {
     if (cameraRef.current) {
@@ -70,6 +86,104 @@ function App() {
       takeUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
     }
   }, [])
+
+  useEffect(() => {
+  let cancelled = false
+
+  async function restoreProject() {
+    try {
+      const savedProject = await loadProjectSnapshot()
+
+      if (!savedProject) return
+
+      const restoredTracks = await Promise.all(
+        savedProject.tracks.map(async(track: SavedTrack) => {
+          const restoredTakes = await Promise.all(
+            track.takes.map(async(take: StoredTakeInfo) => {
+              const blob = await loadTakeBlob(take.id)
+
+              if (!blob) return null
+
+              const url = URL.createObjectURL(blob)
+              takeUrlsRef.current.push(url)
+
+              return {
+                ...take,
+                url,
+              }
+            })
+          )
+
+          return {
+            ...track,
+            takes: restoredTakes.filter(
+              (take): take is Take => take !== null
+            ),
+          }
+        })
+      )
+
+      if (cancelled) return
+
+      setProjectName(savedProject.projectName)
+      setTracks(restoredTracks)
+      setSelectedTrackId(savedProject.selectedTrackId)
+
+      const availableTakeIds = restoredTracks.flatMap(
+        track => track.takes.map(take => take.id)
+      )
+
+      setBackingTakeIds(
+        savedProject.backingTakeIds.filter(
+          id => availableTakeIds.includes(id)
+        )
+      )
+    } catch (error) {
+      console.error('Could not restore project:', error)
+      setStatusMessage('Could not load your saved project.')
+    } finally {
+      if (!cancelled) {
+        setIsProjectLoaded(true)
+      }
+    }
+  }
+
+  void restoreProject()
+
+  return () => {
+    cancelled = true
+  }
+  }, [])
+
+  useEffect(() => {
+  if (!isProjectLoaded) return
+
+  const snapshot: ProjectSnapshot = {
+    id: 'current',
+    projectName,
+    selectedTrackId,
+    backingTakeIds,
+
+    tracks: tracks.map(track => ({
+      ...track,
+      takes: track.takes.map(take => ({
+        id: take.id,
+        createdAt: take.createdAt,
+      })),
+    })),
+  }
+
+  saveProjectSnapshot(snapshot).catch((error: unknown) => {
+    console.error('Could not save project:', error)
+    setStatusMessage('Could not save project information.')
+  })
+  }, [
+    projectName,
+    tracks,
+    selectedTrackId,
+    backingTakeIds,
+    isProjectLoaded,
+  ]) 
 
   function addTrack(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -97,6 +211,11 @@ function App() {
     const trackToRemove = tracks.find(track => track.id === id)
 
     if (trackToRemove) {
+      trackToRemove.takes.forEach(take => {
+        void deleteTakeBlob(take.id).catch((error:unknown) => {
+          console.error('Could not delete stored recording:', error)
+        })
+      })
       trackToRemove.takes.forEach(take => {
         URL.revokeObjectURL(take.url)
         takeUrlsRef.current = takeUrlsRef.current.filter(
@@ -162,7 +281,7 @@ function App() {
         }
       }
 
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || 'video/webm',
         })
@@ -179,8 +298,23 @@ function App() {
         const url = URL.createObjectURL(blob)
         takeUrlsRef.current.push(url)
 
+        const newTakeId = Date.now()
+
+        try {
+          await saveTakeBlob(newTakeId, blob)
+        } catch (error) {
+          console.error('Could not save recording:', error)
+          setStatusMessage('Could not save this recording. Please try again.')
+          setIsRecording(false)
+          setIsPaused(false)
+          recorderRef.current = null
+          return
+        }
+
+        takeUrlsRef.current.push(url)
+
         const newTake: Take = {
-          id: Date.now(),
+          id: newTakeId,
           url,
           createdAt: new Date().toLocaleTimeString([], {
             hour: '2-digit',
@@ -298,6 +432,9 @@ function App() {
 
     if (!confirmed) return
 
+    void deleteTakeBlob(takeId).catch((error: unknown) => {
+      console.error('Could not delete stored recording:', error)
+    })
     URL.revokeObjectURL(take.url)
     takeUrlsRef.current = takeUrlsRef.current.filter(
       url => url !== take.url
