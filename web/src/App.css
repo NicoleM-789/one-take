@@ -1,99 +1,137 @@
 
-.add-track-panel {
+.recording-deck {
+  margin-top: 48px;
+  padding: 28px;
+  background: #1e172b;
+  border: 1px solid #493b5d;
+  border-radius: 16px;
+}
+
+.recording-deck h2 {
+  margin-top: 8px;
+}
+
+.camera-container {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 16 / 9;
+  margin: 24px auto;
+  background: #100d18;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.camera-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.camera-overlay {
+  position: absolute;
+  inset: 0;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #ad9fb9;
+}
+
+.camera-overlay span {
+  font-size: 42px;
+  color: #bd88ef;
+}
+
+.recording-controls {
+  display: flex;
+  justify-content: center;
   gap: 12px;
-  margin: 24px 0;
   flex-wrap: wrap;
 }
 
-.add-track-panel input,
-.add-track-panel select {
-  background: #251d35;
-  color: #fff;
-  border: 1px solid #493b5d;
-  border-radius: 10px;
-  padding: 12px 14px;
-  font: inherit;
-}
-
-.add-track-panel input {
-  flex: 1;
-  min-width: 180px;
-}
-
-.add-track-panel select {
-  min-width: 130px;
-}
-
-.add-button {
-  background: #bd88ef;
-  color: #241630;
+.record-button,
+.secondary-button,
+.select-track-button {
   border: none;
-  border-radius: 10px;
-  padding: 12px 18px;
-  font-weight: 700;
+  border-radius: 9px;
+  padding: 11px 17px;
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.add-button:hover {
-  background: #d0a9f5;
+.record-button {
+  background: #e66d83;
+  color: white;
 }
 
-.track-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.secondary-button,
+.select-track-button {
+  background: #493b5d;
+  color: white;
 }
 
-.track-card {
+.record-button:disabled,
+.secondary-button:disabled,
+.select-track-button:disabled,
+.remove-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.status-message,
+.helper-message {
+  text-align: center;
+  color: #c6b4d5;
+  font-size: 13px;
+  margin-top: 18px;
+}
+
+.selected-track {
+  border-color: #bd88ef;
+  background: #302340;
+}
+
+.takes-section {
+  margin-top: 32px;
+}
+
+.takes-section h3 {
+  margin-bottom: 18px;
+}
+
+.take-item {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 18px;
-  background: #251d35;
-  border: 1px solid #493b5d;
-  border-radius: 12px;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 0;
+  border-top: 1px solid #493b5d;
 }
 
-.track-number {
-  color: #bd88ef;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.track-info {
-  flex: 1;
-}
-
-.track-info h3,
-.track-info p {
-  margin: 0;
-}
-
-.track-info p {
+.take-item p {
   color: #ad9fb9;
-  font-size: 13px;
+  font-size: 12px;
   margin-top: 5px;
 }
 
-.track-status {
-  color: #ad9fb9;
-  font-size: 12px;
+.take-preview {
+  width: 240px;
+  max-width: 60%;
+  border-radius: 9px;
+  background: #100d18;
 }
 
-.remove-button {
-  background: transparent;
-  color: #ad9fb9;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-}
+@media (max-width: 600px) {
+  .take-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 
-.remove-button:hover {
-  color: #ff8585;
-}
-
-.track-count {
-  color: #ad9fb9;
-  font-size: 13px;
+  .take-preview {
+    max-width: 100%;
+    width: 100%;
+  }
 }
