@@ -135,3 +135,224 @@
     width: 100%;
   }
 }
+
+.backing-section {
+  margin: 24px 0;
+  padding: 18px;
+  background: #251d35;
+  border: 1px solid #493b5d;
+  border-radius: 12px;
+}
+
+.backing-section h3 {
+  margin-top: 0;
+}
+
+.backing-section > p {
+  color: #ad9fb9;
+  font-size: 13px;
+}
+
+.backing-item {
+  padding: 12px 0;
+  border-top: 1px solid #493b5d;
+}
+
+.backing-item label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.backing-item input {
+  accent-color: #bd88ef;
+  width: 16px;
+  height: 16px;
+}
+
+.manager-track {
+  margin-bottom: 20px;
+  padding: 20px;
+  background: #251d35;
+  border: 1px solid #493b5d;
+  border-radius: 14px;
+}
+
+.manager-track-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.manager-track-header .track-info {
+  flex: 1;
+}
+
+.composition-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 14px 0;
+  margin-top: 14px;
+  border-top: 1px solid #493b5d;
+  border-bottom: 1px solid #493b5d;
+}
+
+.settings-label {
+  color: #bd88ef;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.toggle-label input {
+  accent-color: #bd88ef;
+  width: 16px;
+  height: 16px;
+}
+
+.active-take-label {
+  margin-left: auto;
+  color: #c6b4d5;
+  font-size: 12px;
+}
+
+.takes-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.take-card {
+  min-width: 0;
+  padding: 14px;
+  background: #1e172b;
+  border: 1px solid #493b5d;
+  border-radius: 11px;
+}
+
+.take-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.take-card-heading p {
+  margin: 4px 0 0;
+  color: #ad9fb9;
+  font-size: 12px;
+}
+
+.active-badge {
+  color: #d7b8f7;
+  background: #49315f;
+  padding: 5px 8px;
+  border-radius: 20px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.take-preview {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border-radius: 8px;
+  background: #100d18;
+}
+
+.take-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.select-take-button,
+.active-take-button,
+.delete-take-button {
+  border: none;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.select-take-button {
+  background: #493b5d;
+  color: white;
+}
+
+.active-take-button {
+  background: #49315f;
+  color: #e3caff;
+  cursor: default;
+}
+
+.delete-take-button {
+  background: transparent;
+  color: #f18b9c;
+  border: 1px solid #744052;
+}
+
+.select-take-button:disabled,
+.delete-take-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.no-takes {
+  color: #ad9fb9;
+  font-size: 13px;
+}
+
+.composition-summary {
+  margin-top: 32px;
+  padding: 24px;
+  background: #251d35;
+  border: 1px solid #493b5d;
+  border-radius: 14px;
+}
+
+.composition-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid #493b5d;
+}
+
+.composition-row span {
+  color: #c6b4d5;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .manager-track-header {
+    flex-wrap: wrap;
+  }
+
+  .active-take-label {
+    margin-left: 0;
+  }
+
+  .composition-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

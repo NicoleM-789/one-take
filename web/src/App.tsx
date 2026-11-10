@@ -1,5 +1,10 @@
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react'
 import './app.css'
 
 type Instrument = 'Piano' | 'Guitar' | 'Vocals' | 'Other'
@@ -15,6 +20,9 @@ type Track = {
   name: string
   instrument: Instrument
   takes: Take[]
+  activeTakeId: number | null
+  includeAudio: boolean
+  includeVideo: boolean
 }
 
 function App() {
@@ -27,31 +35,36 @@ function App() {
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [isRecording, setIsRecording] = useState(false)
   const [isPaused, setIsPaused] = useState(false)
-  const [statusMessage, setStatusMessage] = useState('Enable your camera and microphone to begin.')
+  const [statusMessage, setStatusMessage] = useState(
+    'Enable your camera and microphone to begin.'
+  )
+
+  const [backingTakeIds, setBackingTakeIds] = useState<number[]>([])
 
   const cameraRef = useRef<HTMLVideoElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const recordingTrackIdRef = useRef<number | null>(null)
   const takeUrlsRef = useRef<string[]>([])
+  const backingAudioRefs = useRef<Map<number, HTMLAudioElement>>(new Map())
 
   const selectedTrack = tracks.find(track => track.id === selectedTrackId)
 
-  // Show the live camera stream in the preview.
+  // Connect the live camera stream to the video preview.
   useEffect(() => {
     if (cameraRef.current) {
       cameraRef.current.srcObject = stream
     }
   }, [stream])
 
-  // Stop the camera and microphone when the component is removed.
+  // Stop camera and microphone when the studio is closed.
   useEffect(() => {
     return () => {
       stream?.getTracks().forEach(track => track.stop())
     }
   }, [stream])
 
-  // Release temporary video URLs when leaving the studio.
+  // Release temporary recording URLs when leaving the studio.
   useEffect(() => {
     return () => {
       takeUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
@@ -68,6 +81,9 @@ function App() {
       name: trackName.trim() || `${instrument} ${tracks.length + 1}`,
       instrument,
       takes: [],
+      activeTakeId: null,
+      includeAudio: true,
+      includeVideo: true,
     }
 
     setTracks(current => [...current, newTrack])
@@ -76,6 +92,25 @@ function App() {
   }
 
   function removeTrack(id: number) {
+    if (isRecording) return
+
+    const trackToRemove = tracks.find(track => track.id === id)
+
+    if (trackToRemove) {
+      trackToRemove.takes.forEach(take => {
+        URL.revokeObjectURL(take.url)
+        takeUrlsRef.current = takeUrlsRef.current.filter(
+          url => url !== take.url
+        )
+      })
+
+      const removedTakeIds = trackToRemove.takes.map(take => take.id)
+
+      setBackingTakeIds(current =>
+        current.filter(takeId => !removedTakeIds.includes(takeId))
+      )
+    }
+
     setTracks(current => current.filter(track => track.id !== id))
     setSelectedTrackId(current => current === id ? null : current)
   }
@@ -88,15 +123,17 @@ function App() {
       })
 
       setStream(mediaStream)
-      setStatusMessage('Camera and microphone are ready. Select a track to record.')
+      setStatusMessage('Camera and microphone are ready.')
     } catch (error) {
       console.error(error)
-      setStatusMessage('Could not access your camera or microphone. Check browser permissions.')
+      setStatusMessage(
+        'Could not access your camera or microphone. Check browser permissions.'
+      )
     }
   }
 
   function startRecording() {
-    if (!stream || selectedTrackId === null) return
+    if (!stream || selectedTrackId === null || isRecording) return
 
     try {
       chunksRef.current = []
@@ -119,14 +156,12 @@ function App() {
 
       recorderRef.current = recorder
 
-      // The browser gives us recorded data in chunks.
       recorder.ondataavailable = event => {
         if (event.data.size > 0) {
           chunksRef.current.push(event.data)
         }
       }
 
-      // When recording stops, combine the chunks into one video.
       recorder.onstop = () => {
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || 'video/webm',
@@ -155,28 +190,34 @@ function App() {
 
         const targetTrackId = recordingTrackIdRef.current
 
-        // Add a new take. Never replace an existing one.
         setTracks(current =>
           current.map(track =>
             track.id === targetTrackId
-              ? { ...track, takes: [...track.takes, newTake] }
+              ? {
+                  ...track,
+                  takes: [...track.takes, newTake],
+                  // The newest take becomes the active take by default.
+                  activeTakeId: newTake.id,
+                }
               : track
           )
         )
 
         setIsRecording(false)
         setIsPaused(false)
-        setStatusMessage('Take saved! You can play it back below.')
+        setStatusMessage('Take saved! Your previous takes are preserved.')
         recorderRef.current = null
       }
 
+      playBackingTracks(true)
       recorder.start()
+
       setIsRecording(true)
       setIsPaused(false)
       setStatusMessage(`Recording ${selectedTrack?.name}...`)
     } catch (error) {
       console.error(error)
-      setStatusMessage('Could not start recording. Try another browser or camera.')
+      setStatusMessage('Could not start recording. Please try again.')
     }
   }
 
@@ -186,19 +227,117 @@ function App() {
 
     if (recorder.state === 'recording') {
       recorder.pause()
+      pauseBackingTracks()
       setIsPaused(true)
       setStatusMessage('Recording paused.')
     } else if (recorder.state === 'paused') {
       recorder.resume()
+      playBackingTracks(false)
       setIsPaused(false)
       setStatusMessage('Recording resumed.')
     }
   }
 
   function stopRecording() {
+    stopBackingTracks()
+
     if (recorderRef.current?.state !== 'inactive') {
       recorderRef.current?.stop()
     }
+  }
+
+  function playBackingTracks(reset: boolean) {
+    backingTakeIds.forEach(id => {
+      const audio = backingAudioRefs.current.get(id)
+
+      if (audio) {
+        if (reset) audio.currentTime = 0
+
+        audio.play().catch(error => {
+          console.error('Backing playback failed:', error)
+          setStatusMessage('Could not play a backing track.')
+        })
+      }
+    })
+  }
+
+  function pauseBackingTracks() {
+    backingTakeIds.forEach(id => {
+      backingAudioRefs.current.get(id)?.pause()
+    })
+  }
+
+  function stopBackingTracks() {
+    backingAudioRefs.current.forEach(audio => {
+      audio.pause()
+      audio.currentTime = 0
+    })
+  }
+
+  function selectActiveTake(trackId: number, takeId: number) {
+    setTracks(current =>
+      current.map(track =>
+        track.id === trackId
+          ? { ...track, activeTakeId: takeId }
+          : track
+      )
+    )
+  }
+
+  function deleteTake(trackId: number, takeId: number) {
+    if (isRecording) return
+
+    const track = tracks.find(item => item.id === trackId)
+    const take = track?.takes.find(item => item.id === takeId)
+
+    if (!take) return
+
+    const confirmed = window.confirm(
+      'Delete this take permanently from this session?'
+    )
+
+    if (!confirmed) return
+
+    URL.revokeObjectURL(take.url)
+    takeUrlsRef.current = takeUrlsRef.current.filter(
+      url => url !== take.url
+    )
+
+    setBackingTakeIds(current =>
+      current.filter(id => id !== takeId)
+    )
+
+    setTracks(current =>
+      current.map(item => {
+        if (item.id !== trackId) return item
+
+        const remainingTakes = item.takes.filter(
+          itemTake => itemTake.id !== takeId
+        )
+
+        return {
+          ...item,
+          takes: remainingTakes,
+          activeTakeId:
+            item.activeTakeId === takeId
+              ? remainingTakes.at(-1)?.id ?? null
+              : item.activeTakeId,
+        }
+      })
+    )
+  }
+
+  function toggleCompositionSetting(
+    trackId: number,
+    setting: 'includeAudio' | 'includeVideo'
+  ) {
+    setTracks(current =>
+      current.map(track =>
+        track.id === trackId
+          ? { ...track, [setting]: !track[setting] }
+          : track
+      )
+    )
   }
 
   return (
@@ -221,7 +360,7 @@ function App() {
         <div className="section-heading">
           <div>
             <p className="eyebrow">YOUR SESSION</p>
-            <h2>Tracks</h2>
+            <h2>Tracks & Takes</h2>
           </div>
           <span className="track-count">{tracks.length} tracks</span>
         </div>
@@ -236,7 +375,9 @@ function App() {
 
           <select
             value={instrument}
-            onChange={event => setInstrument(event.target.value as Instrument)}
+            onChange={event =>
+              setInstrument(event.target.value as Instrument)
+            }
             aria-label="Choose instrument"
           >
             <option value="Piano">Piano</option>
@@ -258,40 +399,155 @@ function App() {
           </div>
         ) : (
           <div className="track-list">
-            {tracks.map((track, index) => (
-              <article
-                className={`track-card ${selectedTrackId === track.id ? 'selected-track' : ''}`}
-                key={track.id}
-              >
-                <div className="track-number">
-                  {String(index + 1).padStart(2, '0')}
-                </div>
+            {tracks.map((track, index) => {
+              const activeTake = track.takes.find(
+                take => take.id === track.activeTakeId
+              )
 
-                <div className="track-info">
-                  <h3>{track.name}</h3>
-                  <p>{track.instrument} · {track.takes.length} takes</p>
-                </div>
+              return (
+                <article className="manager-track" key={track.id}>
+                  <div className="manager-track-header">
+                    <div className="track-number">
+                      {String(index + 1).padStart(2, '0')}
+                    </div>
 
-                <button
-                  className="select-track-button"
-                  onClick={() => setSelectedTrackId(track.id)}
-                  type="button"
-                  disabled={isRecording}
-                >
-                  {selectedTrackId === track.id ? 'Selected' : 'Select'}
-                </button>
+                    <div className="track-info">
+                      <h3>{track.name}</h3>
+                      <p>
+                        {track.instrument} · {track.takes.length} takes
+                      </p>
+                    </div>
 
-                <button
-                  className="remove-button"
-                  onClick={() => removeTrack(track.id)}
-                  aria-label={`Remove ${track.name}`}
-                  type="button"
-                  disabled={isRecording}
-                >
-                  ×
-                </button>
-              </article>
-            ))}
+                    <button
+                      className="select-track-button"
+                      onClick={() => setSelectedTrackId(track.id)}
+                      disabled={isRecording}
+                      type="button"
+                    >
+                      {selectedTrackId === track.id
+                        ? 'Recording track'
+                        : 'Record here'}
+                    </button>
+
+                    <button
+                      className="remove-button"
+                      onClick={() => removeTrack(track.id)}
+                      disabled={isRecording}
+                      aria-label={`Remove ${track.name}`}
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="composition-settings">
+                    <span className="settings-label">FINAL COMPOSITION</span>
+
+                    <label className="toggle-label">
+                      <input
+                        type="checkbox"
+                        checked={track.includeAudio}
+                        onChange={() =>
+                          toggleCompositionSetting(
+                            track.id,
+                            'includeAudio'
+                          )
+                        }
+                        disabled={!activeTake || isRecording}
+                      />
+                      Audio
+                    </label>
+
+                    <label className="toggle-label">
+                      <input
+                        type="checkbox"
+                        checked={track.includeVideo}
+                        onChange={() =>
+                          toggleCompositionSetting(
+                            track.id,
+                            'includeVideo'
+                          )
+                        }
+                        disabled={!activeTake || isRecording}
+                      />
+                      Video
+                    </label>
+
+                    <span className="active-take-label">
+                      {activeTake
+                        ? `Using Take ${track.takes.findIndex(t => t.id === activeTake.id) + 1}`
+                        : 'No active take'}
+                    </span>
+                  </div>
+
+                  <div className="takes-list">
+                    {track.takes.length === 0 ? (
+                      <p className="no-takes">
+                        No recordings yet. Select this track and record a performance.
+                      </p>
+                    ) : (
+                      track.takes.map((take, takeIndex) => {
+                        const isActive = take.id === track.activeTakeId
+
+                        return (
+                          <div className="take-card" key={take.id}>
+                            <div className="take-card-heading">
+                              <div>
+                                <strong>Take {takeIndex + 1}</strong>
+                                <p>{take.createdAt}</p>
+                              </div>
+
+                              {isActive && (
+                                <span className="active-badge">
+                                  Active take
+                                </span>
+                              )}
+                            </div>
+
+                            <video
+                              className="take-preview"
+                              src={take.url}
+                              controls
+                              playsInline
+                            />
+
+                            <div className="take-actions">
+                              <button
+                                className={
+                                  isActive
+                                    ? 'active-take-button'
+                                    : 'select-take-button'
+                                }
+                                onClick={() =>
+                                  selectActiveTake(track.id, take.id)
+                                }
+                                disabled={isActive || isRecording}
+                                type="button"
+                              >
+                                {isActive
+                                  ? 'Selected for composition'
+                                  : 'Use this take'}
+                              </button>
+
+                              <button
+                                className="delete-take-button"
+                                onClick={() =>
+                                  deleteTake(track.id, take.id)
+                                }
+                                disabled={isRecording}
+                                type="button"
+                              >
+                                Delete take
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                </article>
+              )
+            })}
           </div>
         )}
       </section>
@@ -357,29 +613,86 @@ function App() {
 
         <p className="status-message">{statusMessage}</p>
 
-        {!selectedTrack && tracks.length > 0 && (
-          <p className="helper-message">Select a track above before recording.</p>
+        {selectedTrack && (
+          <p className="helper-message">
+            Recording into: {selectedTrack.name}
+          </p>
         )}
 
-        {selectedTrack && selectedTrack.takes.length > 0 && (
-          <div className="takes-section">
-            <h3>Saved takes · {selectedTrack.name}</h3>
+        <div className="backing-section">
+          <h3>♫ Backing tracks</h3>
+          <p>
+            Choose which previous performances you want to hear
+            while recording.
+          </p>
 
-            {selectedTrack.takes.map((take, index) => (
-              <div className="take-item" key={take.id}>
-                <div>
-                  <strong>Take {index + 1}</strong>
-                  <p>{take.createdAt}</p>
+          {tracks
+            .filter(track => track.id !== selectedTrackId)
+            .flatMap(track =>
+              track.takes.map((take, index) => (
+                <div className="backing-item" key={take.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={backingTakeIds.includes(take.id)}
+                      onChange={event => {
+                        setBackingTakeIds(current =>
+                          event.target.checked
+                            ? [...current, take.id]
+                            : current.filter(id => id !== take.id)
+                        )
+                      }}
+                      disabled={isRecording}
+                    />
+                    {track.name} — Take {index + 1}
+                  </label>
+
+                  <audio
+                    ref={element => {
+                      if (element) {
+                        backingAudioRefs.current.set(take.id, element)
+                      } else {
+                        backingAudioRefs.current.delete(take.id)
+                      }
+                    }}
+                    src={take.url}
+                    preload="auto"
+                    style={{ display: 'none' }}
+                  />
                 </div>
-                <video
-                  className="take-preview"
-                  src={take.url}
-                  controls
-                  playsInline
-                />
+              ))
+            )}
+
+          {!tracks.some(
+            track =>
+              track.id !== selectedTrackId && track.takes.length > 0
+          ) && (
+            <p className="helper-message">
+              Record a performance on another track first.
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section className="composition-summary">
+        <p className="eyebrow">COMPOSITION CHECK</p>
+        <h2>What goes into your final video?</h2>
+
+        {tracks.filter(track => track.activeTakeId !== null).length === 0 ? (
+          <p className="no-takes">Choose an active take to start composing.</p>
+        ) : (
+          tracks
+            .filter(track => track.activeTakeId !== null)
+            .map(track => (
+              <div className="composition-row" key={track.id}>
+                <strong>{track.name}</strong>
+                <span>
+                  {track.includeAudio ? '♫ Audio' : 'Audio off'}
+                  {' · '}
+                  {track.includeVideo ? '▣ Video' : 'Video hidden'}
+                </span>
               </div>
-            ))}
-          </div>
+            ))
         )}
       </section>
     </main>
