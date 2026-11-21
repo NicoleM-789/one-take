@@ -1,11 +1,5 @@
-
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react'
-import './app.css'
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import "./app.css";
 
 import {
   saveProjectSnapshot,
@@ -13,182 +7,174 @@ import {
   saveTakeBlob,
   loadTakeBlob,
   deleteTakeBlob,
-} from './storage/projectStorage'
+} from "./storage/projectStorage";
 
-import type {
-  ProjectSnapshot,
-  StoredTakeInfo,
-} from './storage/projectStorage'
-type Instrument = 'Piano' | 'Guitar' | 'Vocals' | 'Other'
+import type { ProjectSnapshot, StoredTakeInfo } from "./storage/projectStorage";
+type Instrument = "Piano" | "Guitar" | "Vocals" | "Other";
 
 type Take = {
-  id: number
-  url: string
-  createdAt: string
-}
+  id: number;
+  url: string;
+  createdAt: string;
+};
 
 type Track = {
-  id: number
-  name: string
-  instrument: Instrument
-  takes: Take[]
-  activeTakeId: number | null
-  includeAudio: boolean
-  includeVideo: boolean
-}
+  id: number;
+  name: string;
+  instrument: Instrument;
+  takes: Take[];
+  activeTakeId: number | null;
+  includeAudio: boolean;
+  includeVideo: boolean;
+};
 
-type SavedTrack = ProjectSnapshot['tracks'][number]
+type SavedTrack = ProjectSnapshot["tracks"][number];
 
 function App() {
-  const [projectName, setProjectName] = useState('Untitled Session')
-  const [tracks, setTracks] = useState<Track[]>([])
-  const [trackName, setTrackName] = useState('')
-  const [instrument, setInstrument] = useState<Instrument>('Piano')
-  const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null)
+  const [projectName, setProjectName] = useState("Untitled Session");
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [trackName, setTrackName] = useState("");
+  const [instrument, setInstrument] = useState<Instrument>("Piano");
+  const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
 
-  const [stream, setStream] = useState<MediaStream | null>(null)
-  const [isRecording, setIsRecording] = useState(false)
-  const [isPaused, setIsPaused] = useState(false)
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [statusMessage, setStatusMessage] = useState(
-    'Enable your camera and microphone to begin.'
-  )
+    "Enable your camera and microphone to begin.",
+  );
 
-  const [backingTakeIds, setBackingTakeIds] = useState<number[]>([])
+  const [backingTakeIds, setBackingTakeIds] = useState<number[]>([]);
 
-  const cameraRef = useRef<HTMLVideoElement>(null)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
-  const recordingTrackIdRef = useRef<number | null>(null)
-  const takeUrlsRef = useRef<string[]>([])
-  const backingAudioRefs = useRef<Map<number, HTMLAudioElement>>(new Map())
+  const cameraRef = useRef<HTMLVideoElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recordingTrackIdRef = useRef<number | null>(null);
+  const takeUrlsRef = useRef<string[]>([]);
+  const backingAudioRefs = useRef<Map<number, HTMLAudioElement>>(new Map());
 
-  const selectedTrack = tracks.find(track => track.id === selectedTrackId)
-
-  const [isProjectLoaded, setIsProjectLoaded] = useState(false)
+  const selectedTrack = tracks.find((track) => track.id === selectedTrackId);
+  const [editingTrackId, setEditingTrackId] = useState<number | null>(null);
+  const [editingTrackName, setEditingTrackName] = useState("");
+  const [isProjectLoaded, setIsProjectLoaded] = useState(false);
 
   // Connect the live camera stream to the video preview.
   useEffect(() => {
     if (cameraRef.current) {
-      cameraRef.current.srcObject = stream
+      cameraRef.current.srcObject = stream;
     }
-  }, [stream])
+  }, [stream]);
 
   // Stop camera and microphone when the studio is closed.
   useEffect(() => {
     return () => {
-      stream?.getTracks().forEach(track => track.stop())
-    }
-  }, [stream])
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [stream]);
 
   // Release temporary recording URLs when leaving the studio.
   useEffect(() => {
     return () => {
-      takeUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
-    }
-  }, [])
+      takeUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
 
   useEffect(() => {
-  let cancelled = false
+    let cancelled = false;
 
-  async function restoreProject() {
-    try {
-      const savedProject = await loadProjectSnapshot()
+    async function restoreProject() {
+      try {
+        const savedProject = await loadProjectSnapshot();
 
-      if (!savedProject) return
+        if (!savedProject) return;
 
-      const restoredTracks = await Promise.all(
-        savedProject.tracks.map(async(track: SavedTrack) => {
-          const restoredTakes = await Promise.all(
-            track.takes.map(async(take: StoredTakeInfo) => {
-              const blob = await loadTakeBlob(take.id)
+        const restoredTracks = await Promise.all(
+          savedProject.tracks.map(async (track: SavedTrack) => {
+            const restoredTakes = await Promise.all(
+              track.takes.map(async (take: StoredTakeInfo) => {
+                const blob = await loadTakeBlob(take.id);
 
-              if (!blob) return null
+                if (!blob) return null;
 
-              const url = URL.createObjectURL(blob)
-              takeUrlsRef.current.push(url)
+                const url = URL.createObjectURL(blob);
+                takeUrlsRef.current.push(url);
 
-              return {
-                ...take,
-                url,
-              }
-            })
-          )
+                return {
+                  ...take,
+                  url,
+                };
+              }),
+            );
 
-          return {
-            ...track,
-            takes: restoredTakes.filter(
-              (take): take is Take => take !== null
-            ),
-          }
-        })
-      )
+            return {
+              ...track,
+              takes: restoredTakes.filter(
+                (take): take is Take => take !== null,
+              ),
+            };
+          }),
+        );
 
-      if (cancelled) return
+        if (cancelled) return;
 
-      setProjectName(savedProject.projectName)
-      setTracks(restoredTracks)
-      setSelectedTrackId(savedProject.selectedTrackId)
+        setProjectName(savedProject.projectName);
+        setTracks(restoredTracks);
+        setSelectedTrackId(savedProject.selectedTrackId);
 
-      const availableTakeIds = restoredTracks.flatMap(
-        track => track.takes.map(take => take.id)
-      )
+        const availableTakeIds = restoredTracks.flatMap((track) =>
+          track.takes.map((take) => take.id),
+        );
 
-      setBackingTakeIds(
-        savedProject.backingTakeIds.filter(
-          id => availableTakeIds.includes(id)
-        )
-      )
-    } catch (error) {
-      console.error('Could not restore project:', error)
-      setStatusMessage('Could not load your saved project.')
-    } finally {
-      if (!cancelled) {
-        setIsProjectLoaded(true)
+        setBackingTakeIds(
+          savedProject.backingTakeIds.filter((id) =>
+            availableTakeIds.includes(id),
+          ),
+        );
+      } catch (error) {
+        console.error("Could not restore project:", error);
+        setStatusMessage("Could not load your saved project.");
+      } finally {
+        if (!cancelled) {
+          setIsProjectLoaded(true);
+        }
       }
     }
-  }
 
-  void restoreProject()
+    void restoreProject();
 
-  return () => {
-    cancelled = true
-  }
-  }, [])
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
-  if (!isProjectLoaded) return
+    if (!isProjectLoaded) return;
 
-  const snapshot: ProjectSnapshot = {
-    id: 'current',
-    projectName,
-    selectedTrackId,
-    backingTakeIds,
+    const snapshot: ProjectSnapshot = {
+      id: "current",
+      projectName,
+      selectedTrackId,
+      backingTakeIds,
 
-    tracks: tracks.map(track => ({
-      ...track,
-      takes: track.takes.map(take => ({
-        id: take.id,
-        createdAt: take.createdAt,
+      tracks: tracks.map((track) => ({
+        ...track,
+        takes: track.takes.map((take) => ({
+          id: take.id,
+          createdAt: take.createdAt,
+        })),
       })),
-    })),
-  }
+    };
 
-  saveProjectSnapshot(snapshot).catch((error: unknown) => {
-    console.error('Could not save project:', error)
-    setStatusMessage('Could not save project information.')
-  })
-  }, [
-    projectName,
-    tracks,
-    selectedTrackId,
-    backingTakeIds,
-    isProjectLoaded,
-  ]) 
+    saveProjectSnapshot(snapshot).catch((error: unknown) => {
+      console.error("Could not save project:", error);
+      setStatusMessage("Could not save project information.");
+    });
+  }, [projectName, tracks, selectedTrackId, backingTakeIds, isProjectLoaded]);
 
   function addTrack(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+    event.preventDefault();
 
-    const id = Date.now()
+    const id = Date.now();
 
     const newTrack: Track = {
       id,
@@ -198,40 +184,40 @@ function App() {
       activeTakeId: null,
       includeAudio: true,
       includeVideo: true,
-    }
+    };
 
-    setTracks(current => [...current, newTrack])
-    setSelectedTrackId(id)
-    setTrackName('')
+    setTracks((current) => [...current, newTrack]);
+    setSelectedTrackId(id);
+    setTrackName("");
   }
 
   function removeTrack(id: number) {
-    if (isRecording) return
+    if (isRecording) return;
 
-    const trackToRemove = tracks.find(track => track.id === id)
+    const trackToRemove = tracks.find((track) => track.id === id);
 
     if (trackToRemove) {
-      trackToRemove.takes.forEach(take => {
-        void deleteTakeBlob(take.id).catch((error:unknown) => {
-          console.error('Could not delete stored recording:', error)
-        })
-      })
-      trackToRemove.takes.forEach(take => {
-        URL.revokeObjectURL(take.url)
+      trackToRemove.takes.forEach((take) => {
+        void deleteTakeBlob(take.id).catch((error: unknown) => {
+          console.error("Could not delete stored recording:", error);
+        });
+      });
+      trackToRemove.takes.forEach((take) => {
+        URL.revokeObjectURL(take.url);
         takeUrlsRef.current = takeUrlsRef.current.filter(
-          url => url !== take.url
-        )
-      })
+          (url) => url !== take.url,
+        );
+      });
 
-      const removedTakeIds = trackToRemove.takes.map(take => take.id)
+      const removedTakeIds = trackToRemove.takes.map((take) => take.id);
 
-      setBackingTakeIds(current =>
-        current.filter(takeId => !removedTakeIds.includes(takeId))
-      )
+      setBackingTakeIds((current) =>
+        current.filter((takeId) => !removedTakeIds.includes(takeId)),
+      );
     }
 
-    setTracks(current => current.filter(track => track.id !== id))
-    setSelectedTrackId(current => current === id ? null : current)
+    setTracks((current) => current.filter((track) => track.id !== id));
+    setSelectedTrackId((current) => (current === id ? null : current));
   }
 
   async function enableCamera() {
@@ -239,93 +225,93 @@ function App() {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: true,
-      })
+      });
 
-      setStream(mediaStream)
-      setStatusMessage('Camera and microphone are ready.')
+      setStream(mediaStream);
+      setStatusMessage("Camera and microphone are ready.");
     } catch (error) {
-      console.error(error)
+      console.error(error);
       setStatusMessage(
-        'Could not access your camera or microphone. Check browser permissions.'
-      )
+        "Could not access your camera or microphone. Check browser permissions.",
+      );
     }
   }
 
   function startRecording() {
-    if (!stream || selectedTrackId === null || isRecording) return
+    if (!stream || selectedTrackId === null || isRecording) return;
 
     try {
-      chunksRef.current = []
-      recordingTrackIdRef.current = selectedTrackId
+      chunksRef.current = [];
+      recordingTrackIdRef.current = selectedTrackId;
 
       const supportedTypes = [
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm',
-      ]
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+      ];
 
-      const mimeType = supportedTypes.find(type =>
-        MediaRecorder.isTypeSupported(type)
-      )
+      const mimeType = supportedTypes.find((type) =>
+        MediaRecorder.isTypeSupported(type),
+      );
 
       const recorder = new MediaRecorder(
         stream,
-        mimeType ? { mimeType } : undefined
-      )
+        mimeType ? { mimeType } : undefined,
+      );
 
-      recorderRef.current = recorder
+      recorderRef.current = recorder;
 
-      recorder.ondataavailable = event => {
+      recorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
-          chunksRef.current.push(event.data)
+          chunksRef.current.push(event.data);
         }
-      }
+      };
 
       recorder.onstop = async () => {
         const blob = new Blob(chunksRef.current, {
-          type: recorder.mimeType || 'video/webm',
-        })
+          type: recorder.mimeType || "video/webm",
+        });
 
-        chunksRef.current = []
+        chunksRef.current = [];
 
         if (blob.size === 0) {
-          setStatusMessage('No recording data was captured. Please try again.')
-          setIsRecording(false)
-          setIsPaused(false)
-          return
+          setStatusMessage("No recording data was captured. Please try again.");
+          setIsRecording(false);
+          setIsPaused(false);
+          return;
         }
 
-        const url = URL.createObjectURL(blob)
-        takeUrlsRef.current.push(url)
+        const url = URL.createObjectURL(blob);
+        takeUrlsRef.current.push(url);
 
-        const newTakeId = Date.now()
+        const newTakeId = Date.now();
 
         try {
-          await saveTakeBlob(newTakeId, blob)
+          await saveTakeBlob(newTakeId, blob);
         } catch (error) {
-          console.error('Could not save recording:', error)
-          setStatusMessage('Could not save this recording. Please try again.')
-          setIsRecording(false)
-          setIsPaused(false)
-          recorderRef.current = null
-          return
+          console.error("Could not save recording:", error);
+          setStatusMessage("Could not save this recording. Please try again.");
+          setIsRecording(false);
+          setIsPaused(false);
+          recorderRef.current = null;
+          return;
         }
 
-        takeUrlsRef.current.push(url)
+        takeUrlsRef.current.push(url);
 
         const newTake: Take = {
           id: newTakeId,
           url,
           createdAt: new Date().toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
+            hour: "2-digit",
+            minute: "2-digit",
           }),
-        }
+        };
 
-        const targetTrackId = recordingTrackIdRef.current
+        const targetTrackId = recordingTrackIdRef.current;
 
-        setTracks(current =>
-          current.map(track =>
+        setTracks((current) =>
+          current.map((track) =>
             track.id === targetTrackId
               ? {
                   ...track,
@@ -333,148 +319,140 @@ function App() {
                   // The newest take becomes the active take by default.
                   activeTakeId: newTake.id,
                 }
-              : track
-          )
-        )
+              : track,
+          ),
+        );
 
-        setIsRecording(false)
-        setIsPaused(false)
-        setStatusMessage('Take saved! Your previous takes are preserved.')
-        recorderRef.current = null
-      }
+        setIsRecording(false);
+        setIsPaused(false);
+        setStatusMessage("Take saved! Your previous takes are preserved.");
+        recorderRef.current = null;
+      };
 
-      playBackingTracks(true)
-      recorder.start()
+      playBackingTracks(true);
+      recorder.start();
 
-      setIsRecording(true)
-      setIsPaused(false)
-      setStatusMessage(`Recording ${selectedTrack?.name}...`)
+      setIsRecording(true);
+      setIsPaused(false);
+      setStatusMessage(`Recording ${selectedTrack?.name}...`);
     } catch (error) {
-      console.error(error)
-      setStatusMessage('Could not start recording. Please try again.')
+      console.error(error);
+      setStatusMessage("Could not start recording. Please try again.");
     }
   }
 
   function pauseOrResume() {
-    const recorder = recorderRef.current
-    if (!recorder) return
+    const recorder = recorderRef.current;
+    if (!recorder) return;
 
-    if (recorder.state === 'recording') {
-      recorder.pause()
-      pauseBackingTracks()
-      setIsPaused(true)
-      setStatusMessage('Recording paused.')
-    } else if (recorder.state === 'paused') {
-      recorder.resume()
-      playBackingTracks(false)
-      setIsPaused(false)
-      setStatusMessage('Recording resumed.')
+    if (recorder.state === "recording") {
+      recorder.pause();
+      pauseBackingTracks();
+      setIsPaused(true);
+      setStatusMessage("Recording paused.");
+    } else if (recorder.state === "paused") {
+      recorder.resume();
+      playBackingTracks(false);
+      setIsPaused(false);
+      setStatusMessage("Recording resumed.");
     }
   }
 
   function stopRecording() {
-    stopBackingTracks()
+    stopBackingTracks();
 
-    if (recorderRef.current?.state !== 'inactive') {
-      recorderRef.current?.stop()
+    if (recorderRef.current?.state !== "inactive") {
+      recorderRef.current?.stop();
     }
   }
 
   function playBackingTracks(reset: boolean) {
-    backingTakeIds.forEach(id => {
-      const audio = backingAudioRefs.current.get(id)
+    backingTakeIds.forEach((id) => {
+      const audio = backingAudioRefs.current.get(id);
 
       if (audio) {
-        if (reset) audio.currentTime = 0
+        if (reset) audio.currentTime = 0;
 
-        audio.play().catch(error => {
-          console.error('Backing playback failed:', error)
-          setStatusMessage('Could not play a backing track.')
-        })
+        audio.play().catch((error) => {
+          console.error("Backing playback failed:", error);
+          setStatusMessage("Could not play a backing track.");
+        });
       }
-    })
+    });
   }
 
   function pauseBackingTracks() {
-    backingTakeIds.forEach(id => {
-      backingAudioRefs.current.get(id)?.pause()
-    })
+    backingTakeIds.forEach((id) => {
+      backingAudioRefs.current.get(id)?.pause();
+    });
   }
 
   function stopBackingTracks() {
-    backingAudioRefs.current.forEach(audio => {
-      audio.pause()
-      audio.currentTime = 0
-    })
+    backingAudioRefs.current.forEach((audio) => {
+      audio.pause();
+      audio.currentTime = 0;
+    });
   }
 
   function selectActiveTake(trackId: number, takeId: number) {
-    setTracks(current =>
-      current.map(track =>
-        track.id === trackId
-          ? { ...track, activeTakeId: takeId }
-          : track
-      )
-    )
+    setTracks((current) =>
+      current.map((track) =>
+        track.id === trackId ? { ...track, activeTakeId: takeId } : track,
+      ),
+    );
   }
 
   function deleteTake(trackId: number, takeId: number) {
-    if (isRecording) return
+    if (isRecording) return;
 
-    const track = tracks.find(item => item.id === trackId)
-    const take = track?.takes.find(item => item.id === takeId)
+    const track = tracks.find((item) => item.id === trackId);
+    const take = track?.takes.find((item) => item.id === takeId);
 
-    if (!take) return
+    if (!take) return;
 
     const confirmed = window.confirm(
-      'Delete this take permanently from this session?'
-    )
+      "Delete this take permanently from this session?",
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
     void deleteTakeBlob(takeId).catch((error: unknown) => {
-      console.error('Could not delete stored recording:', error)
-    })
-    URL.revokeObjectURL(take.url)
-    takeUrlsRef.current = takeUrlsRef.current.filter(
-      url => url !== take.url
-    )
+      console.error("Could not delete stored recording:", error);
+    });
+    URL.revokeObjectURL(take.url);
+    takeUrlsRef.current = takeUrlsRef.current.filter((url) => url !== take.url);
 
-    setBackingTakeIds(current =>
-      current.filter(id => id !== takeId)
-    )
+    setBackingTakeIds((current) => current.filter((id) => id !== takeId));
 
-    setTracks(current =>
-      current.map(item => {
-        if (item.id !== trackId) return item
+    setTracks((current) =>
+      current.map((item) => {
+        if (item.id !== trackId) return item;
 
         const remainingTakes = item.takes.filter(
-          itemTake => itemTake.id !== takeId
-        )
+          (itemTake) => itemTake.id !== takeId,
+        );
 
         return {
           ...item,
           takes: remainingTakes,
           activeTakeId:
             item.activeTakeId === takeId
-              ? remainingTakes.at(-1)?.id ?? null
+              ? (remainingTakes.at(-1)?.id ?? null)
               : item.activeTakeId,
-        }
-      })
-    )
+        };
+      }),
+    );
   }
 
   function toggleCompositionSetting(
     trackId: number,
-    setting: 'includeAudio' | 'includeVideo'
+    setting: "includeAudio" | "includeVideo",
   ) {
-    setTracks(current =>
-      current.map(track =>
-        track.id === trackId
-          ? { ...track, [setting]: !track[setting] }
-          : track
-      )
-    )
+    setTracks((current) =>
+      current.map((track) =>
+        track.id === trackId ? { ...track, [setting]: !track[setting] } : track,
+      ),
+    );
   }
 
   return (
@@ -482,13 +460,15 @@ function App() {
       <header className="studio-header">
         <div>
           <p className="eyebrow">YOUR PERSONAL MUSIC STUDIO</p>
-          <h1>ONE TAKE<span>.</span></h1>
+          <h1>
+            ONE TAKE<span>.</span>
+          </h1>
         </div>
 
         <input
           className="project-name"
           value={projectName}
-          onChange={event => setProjectName(event.target.value)}
+          onChange={(event) => setProjectName(event.target.value)}
           aria-label="Project name"
         />
       </header>
@@ -505,14 +485,14 @@ function App() {
         <form className="add-track-panel" onSubmit={addTrack}>
           <input
             value={trackName}
-            onChange={event => setTrackName(event.target.value)}
+            onChange={(event) => setTrackName(event.target.value)}
             placeholder="Give your track a name..."
             aria-label="Track name"
           />
 
           <select
             value={instrument}
-            onChange={event =>
+            onChange={(event) =>
               setInstrument(event.target.value as Instrument)
             }
             aria-label="Choose instrument"
@@ -538,18 +518,70 @@ function App() {
           <div className="track-list">
             {tracks.map((track, index) => {
               const activeTake = track.takes.find(
-                take => take.id === track.activeTakeId
-              )
+                (take) => take.id === track.activeTakeId,
+              );
 
               return (
                 <article className="manager-track" key={track.id}>
                   <div className="manager-track-header">
                     <div className="track-number">
-                      {String(index + 1).padStart(2, '0')}
+                      {String(index + 1).padStart(2, "0")}
                     </div>
 
                     <div className="track-info">
-                      <h3>{track.name}</h3>
+                      {editingTrackId === track.id ? (
+                        <div>
+                          <input
+                            value={editingTrackName}
+                            onChange={(event) =>
+                              setEditingTrackName(event.target.value)
+                            }
+                            autoFocus
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newName = editingTrackName.trim();
+                              if (!newName) return;
+
+                              setTracks((current) =>
+                                current.map((item) =>
+                                  item.id === track.id
+                                    ? { ...item, name: newName }
+                                    : item,
+                                ),
+                              );
+
+                              setEditingTrackId(null);
+                            }}
+                          >
+                            Save
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingTrackId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <h3>{track.name}</h3>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTrackId(track.id);
+                              setEditingTrackName(track.name);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      )}
+
                       <p>
                         {track.instrument} · {track.takes.length} takes
                       </p>
@@ -562,8 +594,8 @@ function App() {
                       type="button"
                     >
                       {selectedTrackId === track.id
-                        ? 'Recording track'
-                        : 'Record here'}
+                        ? "Recording track"
+                        : "Record here"}
                     </button>
 
                     <button
@@ -585,10 +617,7 @@ function App() {
                         type="checkbox"
                         checked={track.includeAudio}
                         onChange={() =>
-                          toggleCompositionSetting(
-                            track.id,
-                            'includeAudio'
-                          )
+                          toggleCompositionSetting(track.id, "includeAudio")
                         }
                         disabled={!activeTake || isRecording}
                       />
@@ -600,10 +629,7 @@ function App() {
                         type="checkbox"
                         checked={track.includeVideo}
                         onChange={() =>
-                          toggleCompositionSetting(
-                            track.id,
-                            'includeVideo'
-                          )
+                          toggleCompositionSetting(track.id, "includeVideo")
                         }
                         disabled={!activeTake || isRecording}
                       />
@@ -612,19 +638,20 @@ function App() {
 
                     <span className="active-take-label">
                       {activeTake
-                        ? `Using Take ${track.takes.findIndex(t => t.id === activeTake.id) + 1}`
-                        : 'No active take'}
+                        ? `Using Take ${track.takes.findIndex((t) => t.id === activeTake.id) + 1}`
+                        : "No active take"}
                     </span>
                   </div>
 
                   <div className="takes-list">
                     {track.takes.length === 0 ? (
                       <p className="no-takes">
-                        No recordings yet. Select this track and record a performance.
+                        No recordings yet. Select this track and record a
+                        performance.
                       </p>
                     ) : (
                       track.takes.map((take, takeIndex) => {
-                        const isActive = take.id === track.activeTakeId
+                        const isActive = take.id === track.activeTakeId;
 
                         return (
                           <div className="take-card" key={take.id}>
@@ -652,8 +679,8 @@ function App() {
                               <button
                                 className={
                                   isActive
-                                    ? 'active-take-button'
-                                    : 'select-take-button'
+                                    ? "active-take-button"
+                                    : "select-take-button"
                                 }
                                 onClick={() =>
                                   selectActiveTake(track.id, take.id)
@@ -662,15 +689,13 @@ function App() {
                                 type="button"
                               >
                                 {isActive
-                                  ? 'Selected for composition'
-                                  : 'Use this take'}
+                                  ? "Selected for composition"
+                                  : "Use this take"}
                               </button>
 
                               <button
                                 className="delete-take-button"
-                                onClick={() =>
-                                  deleteTake(track.id, take.id)
-                                }
+                                onClick={() => deleteTake(track.id, take.id)}
                                 disabled={isRecording}
                                 type="button"
                               >
@@ -678,12 +703,12 @@ function App() {
                               </button>
                             </div>
                           </div>
-                        )
+                        );
                       })
                     )}
                   </div>
                 </article>
-              )
+              );
             })}
           </div>
         )}
@@ -717,7 +742,7 @@ function App() {
             disabled={!!stream}
             type="button"
           >
-            {stream ? 'Camera enabled' : 'Enable camera + mic'}
+            {stream ? "Camera enabled" : "Enable camera + mic"}
           </button>
 
           <button
@@ -735,7 +760,7 @@ function App() {
             disabled={!isRecording}
             type="button"
           >
-            {isPaused ? 'Resume' : 'Pause'}
+            {isPaused ? "Resume" : "Pause"}
           </button>
 
           <button
@@ -751,33 +776,30 @@ function App() {
         <p className="status-message">{statusMessage}</p>
 
         {selectedTrack && (
-          <p className="helper-message">
-            Recording into: {selectedTrack.name}
-          </p>
+          <p className="helper-message">Recording into: {selectedTrack.name}</p>
         )}
 
         <div className="backing-section">
           <h3>♫ Backing tracks</h3>
           <p>
-            Choose which previous performances you want to hear
-            while recording.
+            Choose which previous performances you want to hear while recording.
           </p>
 
           {tracks
-            .filter(track => track.id !== selectedTrackId)
-            .flatMap(track =>
+            .filter((track) => track.id !== selectedTrackId)
+            .flatMap((track) =>
               track.takes.map((take, index) => (
                 <div className="backing-item" key={take.id}>
                   <label>
                     <input
                       type="checkbox"
                       checked={backingTakeIds.includes(take.id)}
-                      onChange={event => {
-                        setBackingTakeIds(current =>
+                      onChange={(event) => {
+                        setBackingTakeIds((current) =>
                           event.target.checked
                             ? [...current, take.id]
-                            : current.filter(id => id !== take.id)
-                        )
+                            : current.filter((id) => id !== take.id),
+                        );
                       }}
                       disabled={isRecording}
                     />
@@ -785,24 +807,23 @@ function App() {
                   </label>
 
                   <audio
-                    ref={element => {
+                    ref={(element) => {
                       if (element) {
-                        backingAudioRefs.current.set(take.id, element)
+                        backingAudioRefs.current.set(take.id, element);
                       } else {
-                        backingAudioRefs.current.delete(take.id)
+                        backingAudioRefs.current.delete(take.id);
                       }
                     }}
                     src={take.url}
                     preload="auto"
-                    style={{ display: 'none' }}
+                    style={{ display: "none" }}
                   />
                 </div>
-              ))
+              )),
             )}
 
           {!tracks.some(
-            track =>
-              track.id !== selectedTrackId && track.takes.length > 0
+            (track) => track.id !== selectedTrackId && track.takes.length > 0,
           ) && (
             <p className="helper-message">
               Record a performance on another track first.
@@ -815,25 +836,25 @@ function App() {
         <p className="eyebrow">COMPOSITION CHECK</p>
         <h2>What goes into your final video?</h2>
 
-        {tracks.filter(track => track.activeTakeId !== null).length === 0 ? (
+        {tracks.filter((track) => track.activeTakeId !== null).length === 0 ? (
           <p className="no-takes">Choose an active take to start composing.</p>
         ) : (
           tracks
-            .filter(track => track.activeTakeId !== null)
-            .map(track => (
+            .filter((track) => track.activeTakeId !== null)
+            .map((track) => (
               <div className="composition-row" key={track.id}>
                 <strong>{track.name}</strong>
                 <span>
-                  {track.includeAudio ? '♫ Audio' : 'Audio off'}
-                  {' · '}
-                  {track.includeVideo ? '▣ Video' : 'Video hidden'}
+                  {track.includeAudio ? "♫ Audio" : "Audio off"}
+                  {" · "}
+                  {track.includeVideo ? "▣ Video" : "Video hidden"}
                 </span>
               </div>
             ))
         )}
       </section>
     </main>
-  )
+  );
 }
 
-export default App
+export default App;
