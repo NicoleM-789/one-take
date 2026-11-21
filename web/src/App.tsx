@@ -236,6 +236,18 @@ function App() {
       );
     }
   }
+  function disableCamera() {
+    if (isRecording) return;
+
+    stream?.getTracks().forEach((track) => track.stop());
+
+    if (cameraRef.current) {
+      cameraRef.current.srcObject = null;
+    }
+
+    setStream(null);
+    setStatusMessage("Camera and microphone disabled.");
+  }
 
   function startRecording() {
     if (!stream || selectedTrackId === null || isRecording) return;
@@ -296,8 +308,6 @@ function App() {
           recorderRef.current = null;
           return;
         }
-
-        takeUrlsRef.current.push(url);
 
         const newTake: Take = {
           id: newTakeId,
@@ -736,14 +746,24 @@ function App() {
         </div>
 
         <div className="recording-controls">
-          <button
-            className="secondary-button"
-            onClick={enableCamera}
-            disabled={!!stream}
-            type="button"
-          >
-            {stream ? "Camera enabled" : "Enable camera + mic"}
-          </button>
+          {!stream ? (
+            <button
+              className="secondary-button"
+              onClick={enableCamera}
+              type="button"
+            >
+              Enable camera + mic
+            </button>
+          ) : (
+            <button
+              className="secondary-button"
+              onClick={disableCamera}
+              disabled={isRecording}
+              type="button"
+            >
+              Disable camera + mic
+            </button>
+          )}
 
           <button
             className="record-button"
