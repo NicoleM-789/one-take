@@ -46,6 +46,21 @@ function App() {
 
   const [backingTakeIds, setBackingTakeIds] = useState<number[]>([]);
 
+  const [backingVolumes, setBackingVolumes] = useState<Record<number, number>>({})
+  const [mutedBackingTakeIds, setMutedBackingTakeIds] = useState<number[]>([])
+
+  const audioContextRef = useRef<AudioContext | null>(null)
+
+  const backingAudioNodesRef = useRef<
+    Map<
+      number,
+      {
+        element: HTMLAudioElement
+        source: MediaElementAudioSourceNode
+        gain: GainNode
+      }
+    >
+  >(new Map())
   const cameraRef = useRef<HTMLVideoElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -72,10 +87,20 @@ function App() {
     };
   }, [stream]);
 
-  // Release temporary recording URLs when leaving the studio.
+  // Release temporary recording URLs and audio resources when leaving the studio.
   useEffect(() => {
     return () => {
-      takeUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      // Release temporary URLs for recordings.
+      takeUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+
+      // Disconnect all audio nodes.
+      backingAudioNodesRef.current.forEach(({ source, gain }) => {
+        source.disconnect();
+        gain.disconnect();
+      });
+
+      // Close the audio engine.
+      void audioContextRef.current?.close();
     };
   }, []);
 
@@ -198,6 +223,16 @@ function App() {
 
     if (trackToRemove) {
       trackToRemove.takes.forEach((take) => {
+        // Remove this take from the audio engine.
+        const audioNodes = backingAudioNodesRef.current.get(take.id);
+        
+        if (audioNodes) {
+          audioNodes.source.disconnect();
+          audioNodes.gain.disconnect();
+          backingAudioNodesRef.current.delete(take.id);
+        }
+
+        // Delete the actual recording from IndexedDB.
         void deleteTakeBlob(take.id).catch((error: unknown) => {
           console.error("Could not delete stored recording:", error);
         });
@@ -376,7 +411,59 @@ function App() {
     }
   }
 
+  function connectBackingAudio(takeId: number, element: HTMLAudioElement) {
+  const existing = backingAudioNodesRef.current.get(takeId)
+
+  // Don't connect the same audio element twice.
+  if (existing?.element === element) return
+  // If this take has a new audio element, disconnect its old nodes.
+  if (existing) {
+    existing.source.disconnect()
+    existing.gain.disconnect()
+  }
+
+  const context = audioContextRef.current ?? new AudioContext()
+  audioContextRef.current = context
+
+  const source = context.createMediaElementSource(element)
+  const gain = context.createGain()
+
+  const volume = (backingVolumes[takeId] ?? 100) / 100
+  const isMuted = mutedBackingTakeIds.includes(takeId)
+
+  gain.gain.value = isMuted ? 0 : volume
+
+  source.connect(gain)
+  gain.connect(context.destination)
+
+  backingAudioNodesRef.current.set(takeId, {
+    element,
+    source,
+    gain,
+  })
+}
+
+function updateBackingVolume(takeId: number, volume: number) {
+  setBackingVolumes(current => ({
+    ...current,
+    [takeId]: volume,
+  }))
+
+  const gain = backingAudioNodesRef.current.get(takeId)?.gain
+  const isMuted = mutedBackingTakeIds.includes(takeId)
+
+  if (gain && !isMuted) {
+    const context = audioContextRef.current!
+
+    gain.gain.setTargetAtTime(
+      volume / 100,
+      context.currentTime,
+      0.02
+    )
+  }
+}
   function playBackingTracks(reset: boolean) {
+    void audioContextRef.current?.resume()
     backingTakeIds.forEach((id) => {
       const audio = backingAudioRefs.current.get(id);
 
@@ -425,6 +512,13 @@ function App() {
     );
 
     if (!confirmed) return;
+    const audioNodes = backingAudioNodesRef.current.get(takeId)
+
+    if (audioNodes) {
+      audioNodes.source.disconnect()
+      audioNodes.gain.disconnect()
+      backingAudioNodesRef.current.delete(takeId)
+    }
 
     void deleteTakeBlob(takeId).catch((error: unknown) => {
       console.error("Could not delete stored recording:", error);
@@ -826,10 +920,57 @@ function App() {
                     {track.name} — Take {index + 1}
                   </label>
 
+                  <div className="backing-audio-controls">
+                    <label>
+                      Volume
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={backingVolumes[take.id] ?? 100}
+                        onChange={event =>
+                          updateBackingVolume(take.id, Number(event.target.value))
+                        }
+                        disabled={isRecording}
+                      />
+                      {backingVolumes[take.id] ?? 100}%
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const currentlyMuted = mutedBackingTakeIds.includes(take.id)
+
+                        setMutedBackingTakeIds(current =>
+                          currentlyMuted
+                            ? current.filter(id => id !== take.id)
+                            : [...current, take.id]
+                        )
+
+                        const gain = backingAudioNodesRef.current.get(take.id)?.gain
+                        const context = audioContextRef.current
+
+                        if (gain && context) {
+                          const volume = (backingVolumes[take.id] ?? 100) / 100
+
+                          gain.gain.setTargetAtTime(
+                            currentlyMuted ? volume : 0,
+                            context.currentTime,
+                            0.02
+                          )
+                        }
+                      }}
+                      disabled={isRecording}
+                    >
+                      {mutedBackingTakeIds.includes(take.id) ? 'Unmute' : 'Mute'}
+                    </button>
+                  </div>
+
                   <audio
                     ref={(element) => {
                       if (element) {
                         backingAudioRefs.current.set(take.id, element);
+                        connectBackingAudio(take.id, element)
                       } else {
                         backingAudioRefs.current.delete(take.id);
                       }

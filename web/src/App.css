@@ -166,10 +166,39 @@
   font-size: 14px;
 }
 
-.backing-item input {
+.backing-item input [type="checkbox"] {
   accent-color: #bd88ef;
   width: 16px;
   height: 16px;
+}
+.backing-audio-controls input[type="range"] {
+  accent-color: #bd88ef;
+  width: 160px;
+  height: 6px;
+  cursor: pointer;
+}
+
+.backing-audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 4px 26px;
+}
+
+.backing-audio-controls label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.backing-audio-controls button {
+  background: #493b5d;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 10px;
+  cursor: pointer;
 }
 
 .manager-track {
